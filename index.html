@@ -29,6 +29,10 @@
           color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
   .nhanNau { background: rgba(255,255,255,.9); border: 1px solid #8C4A14; color: #8C4A14;
              font: bold 13px "Times New Roman", serif; }
+  .nhanTN { background: rgba(255,255,255,.92); border: 1px solid #0D47A1; color: #0D47A1;
+            font: bold 13px "Times New Roman", serif; }
+  .toaDoTN { background: rgba(255,255,255,.92); border: 1px solid #555; color: #111;
+             font: 12px "Times New Roman", serif; line-height: 1.25; }
   @media (max-width: 600px) {
     #panel { left: 10px; right: 10px; width: auto; top: auto; bottom: 10px; max-height: 45%; }
     #top small { display: none; }
@@ -45,6 +49,7 @@
 <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
 <script src="https://unpkg.com/leaflet-geometryutil@0.10.3/src/leaflet.geometryutil.js"></script>
 <script src="data/vung.js?v=26.11.17c"></script>
+<script src="data/thoatnuoc.js?v=26.12.15"></script>
 <script>
 // ===== BASE MAP (theo khung trang HIEPTHANH-IP) =====
 var osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19});
@@ -202,6 +207,54 @@ function veMuiTen() {
   L.polygon(doiLL(HUONG_RPBM.mui), {color: TIM, weight: 1, fillColor: TIM, fillOpacity: 1}).addTo(muiTenLayer);
 }
 
+// ===== TUYEN THOAT NUOC NGOAI HANG RAO (phuong an du kien, chua phe duyet; chot 15/12/2026) =====
+// Chi ve hinh, ten tuyen, toa do diem chinh; khong popup (anh Linh chot 15/12).
+var tnLayer = L.featureGroup().addTo(map);
+function muiTN(a, b, mau) {
+  // a, b: [lat, lng]; tam giac nho tai b, huong a -> b (cung cach tinh dauMui)
+  var kx = Math.cos(b[0] * Math.PI / 180), dx = (b[1] - a[1]) * kx, dy = b[0] - a[0], l = Math.sqrt(dx * dx + dy * dy);
+  if (!l) return;
+  var ux = dx / l, uy = dy / l, s = 0.00009, w = 0.00005;
+  var tip = [b[0] + uy * s, b[1] + ux * s / kx];
+  L.polygon([tip, [b[0] - ux * w, b[1] + uy * w / kx], [b[0] + ux * w, b[1] - uy * w / kx]],
+    {color: '#fff', weight: 1, fillColor: mau, fillOpacity: 1, interactive: false}).addTo(tnLayer);
+}
+function veThoatNuoc() {
+  var HUONG = {rdh: ['right', 'top', 'left'], vcd: ['right', 'top', 'bottom', 'left']}, thu = {rdh: 0, vcd: 0};
+  TUYEN_TN.forEach(function (t) {
+    L.polygon(doiLL(t.gpmb_vong), {color: t.mau, weight: 1, dashArray: '4,4', fillColor: t.mau, fillOpacity: .25, interactive: false}).addTo(tnLayer);
+    var tim = doiLL(t.tim);
+    L.polyline(tim, {color: t.mau, weight: 4}).addTo(tnLayer);
+    // mui ten huong dong chay, cach nhau khoang 80 m; nhan ten tuyen dat o doan ranh ho (tranh de nhan toa do)
+    var tong = 0;
+    for (var j = 0; j < tim.length - 1; j++) tong += L.latLng(tim[j]).distanceTo(tim[j + 1]);
+    var di = 0, moc = 40, mocTen = tong * ({rdh: .78, vcd: .5}[t.ma] || .5), coTen = false;
+    for (var i = 0; i < tim.length - 1; i++) {
+      var a = L.latLng(tim[i]), b = L.latLng(tim[i + 1]), d = a.distanceTo(b);
+      while (di + d >= moc) {
+        var k = (moc - di) / d, p = [a.lat + (b.lat - a.lat) * k, a.lng + (b.lng - a.lng) * k];
+        muiTN(tim[i], p, t.mau); moc += 80;
+      }
+      if (!coTen && di + d >= mocTen) {
+        var kt = (mocTen - di) / d;
+        L.tooltip({permanent: true, direction: 'center', className: 'nhanTN'})
+          .setLatLng([a.lat + (b.lat - a.lat) * kt, a.lng + (b.lng - a.lng) * kt])
+          .setContent(t.ten + ' (GPMB ' + t.gpmb + ' m)').addTo(tnLayer);
+        coTen = true;
+      }
+      di += d;
+    }
+  });
+  DIEM_TN.forEach(function (p) {
+    var t = TUYEN_TN.filter(function (x) { return x.ma === p.tuyen; })[0];
+    L.circleMarker(p.ll, {radius: p.xa ? 8 : 5, color: '#fff', weight: 2, fillColor: p.xa ? '#D50000' : t.mau, fillOpacity: 1})
+      .addTo(tnLayer)
+      .bindTooltip((p.xa ? '<b>' + p.ten + '</b>' : p.ten) + '<br>X = ' + p.X + '<br>Y = ' + p.Y,
+        {permanent: true, direction: HUONG[p.tuyen][thu[p.tuyen]++], className: 'toaDoTN'});
+  });
+}
+veThoatNuoc();
+
 // ===== BANG CAC VUNG =====
 function vePanel() {
   var p = document.getElementById('panel');
@@ -226,7 +279,8 @@ document.getElementById('btnPanel').onclick = function () { document.getElementB
 // ===== CONTROL =====
 L.control.layers(
   {'Vệ tinh': satellite, 'Bản đồ (OSM)': osm, 'Vệ tinh + tên đường': hybrid},
-  {'Vùng ưu tiên': vungLayer, 'Khu nhà tạm': nhaTamLayer, 'Mũi tên chở đất, RPBM': muiTenLayer, 'Đất quy hoạch': datLayer, 'Cây xanh': cayXanhLayer, 'Đường': duongLayer, 'Ranh KCN': ranhLayer},
+  {'Vùng ưu tiên': vungLayer, 'Khu nhà tạm': nhaTamLayer, 'Mũi tên chở đất, RPBM': muiTenLayer, 'Đất quy hoạch': datLayer, 'Cây xanh': cayXanhLayer, 'Đường': duongLayer, 'Ranh KCN': ranhLayer,
+   'Tuyến thoát nước ngoài hàng rào (phương án dự kiến, chưa phê duyệt)': tnLayer},
   {collapsed: window.innerWidth < 600}
 ).addTo(map);
 </script>
