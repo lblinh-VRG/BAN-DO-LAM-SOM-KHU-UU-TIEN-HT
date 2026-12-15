@@ -247,12 +247,22 @@ function veThoatNuoc() {
   });
   DIEM_TN.forEach(function (p) {
     var t = TUYEN_TN.filter(function (x) { return x.ma === p.tuyen; })[0];
-    L.circleMarker(p.ll, {radius: p.xa ? 8 : 5, color: '#fff', weight: 2, fillColor: p.xa ? '#D50000' : t.mau, fillOpacity: 1})
-      .addTo(tnLayer)
-      .bindTooltip((p.xa ? '<b>' + p.ten + '</b>' : p.ten) + '<br>X = ' + p.X + '<br>Y = ' + p.Y,
-        {permanent: true, direction: HUONG[p.tuyen][thu[p.tuyen]++], className: 'toaDoTN'});
+    // nhan toa do chi hien khi bam vao diem, bam lai hoac bam ra ngoai thi tat (anh Linh chot 15/12)
+    var nd = (p.xa ? '<b>' + p.ten + '</b>' : p.ten) + '<br>X = ' + p.X + '<br>Y = ' + p.Y;
+    var nhan = L.tooltip({permanent: true, direction: HUONG[p.tuyen][thu[p.tuyen]++], className: 'toaDoTN', offset: [0, 0]})
+      .setLatLng(p.ll).setContent(nd);
+    var m = L.circleMarker(p.ll, {radius: p.xa ? 8 : 6, color: '#fff', weight: 2, fillColor: p.xa ? '#D50000' : t.mau, fillOpacity: 1})
+      .addTo(tnLayer);
+    m.on('click', function (e) {
+      L.DomEvent.stopPropagation(e);
+      if (map.hasLayer(nhan)) map.removeLayer(nhan); else nhan.addTo(map);
+    });
+    nhanTN.push(nhan);
   });
 }
+var nhanTN = [];
+map.on('click', function () { nhanTN.forEach(function (n) { map.removeLayer(n); }); });
+tnLayer.on('remove', function () { nhanTN.forEach(function (n) { map.removeLayer(n); }); });
 veThoatNuoc();
 
 // ===== BANG CAC VUNG =====
@@ -277,12 +287,15 @@ function vePanel() {
 document.getElementById('btnPanel').onclick = function () { document.getElementById('panel').classList.toggle('an'); };
 
 // ===== CONTROL =====
-L.control.layers(
+var lopCtl = L.control.layers(
   {'Vệ tinh': satellite, 'Bản đồ (OSM)': osm, 'Vệ tinh + tên đường': hybrid},
   {'Vùng ưu tiên': vungLayer, 'Khu nhà tạm': nhaTamLayer, 'Mũi tên chở đất, RPBM': muiTenLayer, 'Đất quy hoạch': datLayer, 'Cây xanh': cayXanhLayer, 'Đường': duongLayer, 'Ranh KCN': ranhLayer,
    'Tuyến thoát nước ngoài hàng rào (phương án dự kiến, chưa phê duyệt)': tnLayer},
-  {collapsed: window.innerWidth < 600}
-).addTo(map);
+  {collapsed: true}
+);
+lopCtl.addTo(map);
+// bang chon lop chi mo khi bam vao nut, khong mo khi re chuot (anh Linh chot 15/12)
+L.DomEvent.off(lopCtl.getContainer(), {mouseenter: lopCtl._expandSafely, mouseleave: lopCtl.collapse}, lopCtl);
 </script>
 </body>
 </html>
